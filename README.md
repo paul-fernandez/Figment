@@ -1,6 +1,18 @@
-# Figment
+<p align="center">
+  <img src="logo.png" alt="Figment Logo" width="150">
+</p>
 
-*Simple, customizable biomolecular feature visualization.*
+<h1 align="center">Figment</h1>
+
+<p align="center">
+  <i>Simple, customizable biomolecular feature visualization.</i>
+</p>
+
+<p align="center">
+  <a href="https://paul-fernandez.github.io/Figment/">
+    <img src="https://img.shields.io/badge/Launch-Figment-245A81?style=for-the-badge">
+  </a>
+</p>
 
 ## Overview
 
