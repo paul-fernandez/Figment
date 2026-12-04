@@ -58,7 +58,5 @@ render=function(){try{
 $('file').onchange=async()=>{try{const file=$('file').files[0];if(!file)return;if(file.size>1000000)throw Error('Project file is too large.');const p=JSON.parse(await file.text());p.style={...styleDefaults,regionEnd:p.sequence_length,...p.style};validate(p);if(typeof p.title!=='string'||p.title.length>300)throw Error('Invalid title.');features=p.features.map(f=>({...f}));$('title').value=p.title;$('length').value=p.sequence_length;for(const [k,v] of Object.entries(p.style)){const input=$('s_'+k);if(input){if(input.type==='checkbox')input.checked=v;else input.value=v}}drawRows();render()}catch(e){$('status').textContent='Could not open project: '+e.message;$('status').className='error'}finally{$('file').value=''}};
 $('length').oninput=()=>{const end=$('s_regionEnd');if(Number(end.value)>Number($('length').value))end.value=$('length').value;render()};
 $('reset').onclick=()=>{if(confirm('Reset annotations and appearance?')){for(const [k,v] of Object.entries(styleDefaults)){const input=$('s_'+k);if(input.type==='checkbox')input.checked=v;else input.value=v}reset()}};
-document.title='DNA Features Studio';document.querySelector('h1').textContent='DNA Features Studio';document.querySelector('header p').textContent='Design annotated DNA segments. Export crisp, editable SVGs.';
-render();
 
 
