@@ -196,3 +196,10 @@ capabilities, and a standalone browser-based visualization workflow.
 - [DNA Features Viewer — GitHub Repository](https://github.com/Edinburgh-Genome-Foundry/DnaFeaturesViewer)
 - [DNA Features Viewer — Documentation](https://edinburgh-genome-foundry.github.io/DnaFeaturesViewer/)
 - [Edinburgh Genome Foundry](https://github.com/Edinburgh-Genome-Foundry)
+
+### Shared artboard and color tools
+
+- Use the Color panel to set selected feature fills, text/outline, or background using swatches, a hex value, or the color picker.
+- Select features, then use the eyedropper tool to sample another feature's fill.
+- Add molecules with **+ Molecule**. Drag a molecule's caption or use the Move whole molecule tool to position it on the shared artboard. Molecule placement does not change sequence coordinates.
+- Save projects to retain artboard positions; SVG export preserves the shared arrangement.
