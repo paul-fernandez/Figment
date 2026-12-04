@@ -83,7 +83,7 @@ render=function(){try{
  for(const i of items){const {f,a,b,mid,y,lines,labelWidth,labelHeight,label}=i,h=s.featureHeight,tip=Math.min(s.arrow,(b-a)/2),forward=f.strand===1&&f.end<=s.regionEnd,reverse=f.strand===-1&&f.start>=s.regionStart;
   if(s.guides&&s.labels&&f.label){const anchorY=label.y<y?y:y+h,edgeY=label.y<y?label.y+labelHeight/2:label.y-labelHeight/2;
    const d=`M ${mid} ${anchorY} L ${label.x} ${edgeY}`;
-   lineLayer.append(element('path',{d,fill:'none',stroke:s.transparent?'#ffffff':s.background,'stroke-width':4}),element('path',{d,fill:'none',stroke:s.ink,'stroke-width':1.5}),element('circle',{cx:mid,cy:anchorY,r:2.8,fill:s.ink}));
+   lineLayer.append(element('path',{d,fill:'none',stroke:s.transparent?'#ffffff':s.background,'stroke-width':4}),element('path',{d,fill:'none',stroke:s.ink,'stroke-width':1.5}));
   }
   const points=forward?`${a},${y} ${b-tip},${y} ${b},${y+h/2} ${b-tip},${y+h} ${a},${y+h}`:reverse?`${a+tip},${y} ${b},${y} ${b},${y+h} ${a+tip},${y+h} ${a},${y+h/2}`:`${a},${y} ${b},${y} ${b},${y+h} ${a},${y+h}`;
   const shape=element('polygon',{points,fill:f.color,stroke:s.ink,'stroke-width':s.stroke,'data-drag':'feature'});shape.append(element('title',{},`${f.label}: [${f.start}, ${f.end}) bp. Drag to move; handles resize.`));shape.onpointerdown=e=>beginDrag(e,'feature',f);shapeLayer.append(shape);
