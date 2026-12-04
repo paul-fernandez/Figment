@@ -18,30 +18,15 @@ if not args.plot and args.output is None:
 import matplotlib.pyplot as plt
 from dna_features_viewer import GraphicFeature, GraphicRecord
 
-features=[
-
-
-
-    GraphicFeature(start=350, end=475, strand=+1, color="#1C7E8C",
-                   label="miR Scaffold"),
-    GraphicFeature(start=200, end=600, strand=+1, color="#8BD9F6",
-                   label="5' UTR Intron"),
-    GraphicFeature(start=378, end=408, strand=+1, color="purple",
-                   label="HSUR4 miRNA"),
-    GraphicFeature(start=595, end=635, strand=+1, color="blue",
-                   label="minimal CMV Promoter"),
-    GraphicFeature(start=675, end=1675, strand=+1, color="#25C93B",
-                   label="eGFP"),
-    GraphicFeature(start=1695, end=1820, strand=+1, color="gold",
-                   label="attR1"),
-    GraphicFeature(start=1825, end=2130, strand=+1, color="orange",
-                   label="CCDB"),
-    GraphicFeature(start=2140, end=2265, strand=-1, color="gold",
-                   label="attR2"),
-    GraphicFeature(start=2275, end=2297, strand=+1, color="pink",
-                   label="HSUR4 Target"),
+features = [
+    GraphicFeature(start=0, end=200, strand=1, color='#245A81', label='Promoter'),
+    GraphicFeature(start=200, end=350, strand=1, color='#8BD9F6', label='5′ UTR'),
+    GraphicFeature(start=350, end=1250, strand=1, color='#419B83', label='Coding sequence'),
+    GraphicFeature(start=650, end=800, strand=0, color='#9B79C6', label='Functional motif'),
+    GraphicFeature(start=1250, end=1650, strand=1, color='#E99A36', label='3′ UTR'),
+    GraphicFeature(start=1650, end=1750, strand=1, color='#C97C86', label='Poly(A) signal'),
 ]
-record = GraphicRecord(sequence_length=2297, features=features)
+record = GraphicRecord(sequence_length=1750, features=features)
 ax, _ = record.plot(figure_width=15.5)
 if args.output:
     if args.output.suffix.lower() != '.svg':

@@ -1,26 +1,33 @@
-﻿'use strict';
+'use strict';
 // Interactive SVG editor: positions are stored in the project, not in the DOM.
-Object.assign(styleDefaults,{axisUnit:'bp',axisDivisor:1,tickStep:0,mapLeft:65,mapRight:1335,mapY:300,snapToLine:true});
-const extraLabels={axisUnit:'Axis unit label',axisDivisor:'Bases per axis unit (bp=1, kb=1000)',tickStep:'Tick interval in axis units (0 = automatic)',snapToLine:'Snap to sequence line (Alt bypasses)'};
+Object.assign(styleDefaults,{axisUnit:'bp',axisDivisor:1,tickStep:0,mapLeft:65,mapRight:1335,mapY:300,snapToLine:true,snapGrid:false,showGrid:false,gridSize:10});
+const extraLabels={axisUnit:'Axis unit label',axisDivisor:'Bases per axis unit (bp=1, kb=1000)',tickStep:'Tick interval in axis units (0 = automatic)',snapToLine:'Snap to sequence line (Alt bypasses)',snapGrid:'Snap to grid',showGrid:'Show grid',gridSize:'Grid spacing (SVG px)'};
 for(const [key,caption] of Object.entries(extraLabels)){
  const label=document.createElement('label');label.textContent=caption;
- const input=document.createElement('input');input.id='s_'+key;input.type=key==='snapToLine'?'checkbox':key==='axisUnit'?'text':'number';input.value=styleDefaults[key];if(input.type==='checkbox')input.checked=styleDefaults[key];input.oninput=()=>render();label.append(input);$('appearance').append(label);
+ const input=document.createElement('input');input.id='s_'+key;input.type=typeof styleDefaults[key]==='boolean'?'checkbox':key==='axisUnit'?'text':'number';input.value=styleDefaults[key];if(input.type==='checkbox')input.checked=styleDefaults[key];if(key==='gridSize'){input.min=5;input.max=200;input.step=1}input.oninput=()=>render();label.append(input);$('appearance').append(label);
 }
 // A font picker with editable text also accepts any locally installed font.
 const fontOptions=document.createElement('datalist');fontOptions.id='font-options';
 for(const name of ['Arial','Calibri','Helvetica','Verdana','Tahoma','Trebuchet MS','Georgia','Times New Roman','Courier New','Consolas','sans-serif','serif','monospace']){const option=document.createElement('option');option.value=name;fontOptions.append(option)}
 $('appearance').append(fontOptions);$('s_font').setAttribute('list','font-options');$('s_font').title='Choose a font or type any installed font name';
 for(const key of ['mapLeft','mapRight','mapY']){const input=document.createElement('input');input.id='s_'+key;input.type='hidden';input.value=styleDefaults[key];$('appearance').append(input)}
-const help=document.createElement('p');help.className='muted';help.textContent='Drag label boxes to position them; double-click a label to type. Drag a feature to move its coordinates and vertical position; drag its end handles to resize. Drag the backbone to move the whole map, or its end handles to stretch it. Features snap to the backbone and labels align with their feature centers when nearby. Hold Alt to bypass snapping. Coordinates stay in bp; axis units only change the legend. Handles are omitted from SVG downloads.';
+const help=document.createElement('p');help.className='muted';help.textContent='Drag label boxes to position them; double-click a label to type. Drag a feature to move its coordinates and vertical position; drag its end handles to resize. Drag the backbone to move the whole map, or its end handles to stretch it. Features snap to the backbone and labels align with their feature centers when nearby. Hold Alt to bypass snapping. Coordinates stay in bp; axis units only change the legend. Optional grid snapping aligns label centers and feature heights; horizontal feature dragging still edits sequence coordinates. Use the lock checkboxes in the feature table to prevent accidental dragging. Grid and handles are omitted from SVG downloads.';
 $('preview').before(help);
-const resetLayout=document.createElement('button');resetLayout.textContent='Reset manual layout';resetLayout.onclick=()=>{features.forEach(f=>{delete f.labelPosition;delete f.featureOffset;delete f.featurePosition});$('s_mapLeft').value=65;$('s_mapRight').value=Number($('s_width').value)-65;$('s_mapY').value=300;render()};help.after(resetLayout);
+const resetLayout=document.createElement('button');resetLayout.textContent='Reset manual layout';resetLayout.onclick=()=>{features.forEach(f=>{delete f.labelPosition;delete f.featureOffset;delete f.featurePosition;delete f.labelLocked;delete f.featureLocked});$('s_mapLeft').value=65;$('s_mapRight').value=Number($('s_width').value)-65;$('s_mapY').value=300;render()};help.after(resetLayout);
 const css=document.createElement('style');css.textContent='#preview svg{touch-action:none;user-select:none}#preview [data-drag]{cursor:move}#preview [data-resize]{cursor:ew-resize}.label-entry{position:fixed;z-index:1000;border:2px solid #167766;background:white;padding:7px;box-shadow:0 3px 15px #0003;font:14px Arial}';document.head.append(css);
 let dragState=null,liveEditor=null;
 const featureGeometry=new WeakMap();
+// Separate drag locks for labels and feature geometry; persisted with each feature.
+const oldDrawRows=drawRows;
+const lockHeader=document.createElement('th');lockHeader.textContent='Position locks';document.querySelector('thead tr').insertBefore(lockHeader,document.querySelector('thead tr').lastElementChild);
+drawRows=function(){oldDrawRows();Array.from($('rows').children).forEach((row,index)=>{const f=features[index],cell=document.createElement('td');for(const [key,caption] of [['labelLocked','Label'],['featureLocked','Feature']]){const label=document.createElement('label');label.style.cssText='display:flex;align-items:center;gap:4px;white-space:nowrap';const input=document.createElement('input');input.type='checkbox';input.checked=!!f[key];input.setAttribute('aria-label',caption+' lock for '+f.label);input.onchange=()=>{f[key]=input.checked;if(key==='labelLocked'&&input.checked){const g=featureGeometry.get(f);if(g?.label)f.labelPosition={...g.label}}if(key==='featureLocked'&&input.checked){const g=featureGeometry.get(f);if(g)f.featurePosition=g.center-g.backbone}render()};label.append(input,caption);cell.append(label)}row.insertBefore(cell,row.lastElementChild)})};
+const gridRound=(v,g)=>Math.round(v/g)*g;
+
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function manualPoint(value){return value&&Number.isFinite(value.x)&&Number.isFinite(value.y)}
 const priorValidate=validate;
 validate=function(p){priorValidate(p);const s=p.style;
+ if(!Number.isInteger(s.gridSize)||s.gridSize<5||s.gridSize>200)throw Error('Grid spacing must be a whole number between 5 and 200.');
  if(!Number.isFinite(s.axisDivisor)||s.axisDivisor<=0)throw Error('Bases per axis unit must be greater than zero.');
  if(!Number.isFinite(s.tickStep)||s.tickStep<0)throw Error('Tick interval must be zero or positive.');
  if(typeof s.axisUnit!=='string'||s.axisUnit.length>30)throw Error('Use an axis unit name up to 30 characters.');
@@ -28,13 +35,13 @@ validate=function(p){priorValidate(p);const s=p.style;
  for(const f of p.features){if(f.labelPosition!==undefined&&(!manualPoint(f.labelPosition)||f.labelPosition.x<0||f.labelPosition.x>s.width||f.labelPosition.y<50||f.labelPosition.y>5000))throw Error('Invalid manual label position.');if(f.featureOffset!==undefined&&(!Number.isFinite(f.featureOffset)||Math.abs(f.featureOffset)>4000))throw Error('Invalid feature position.');}
 };
 function eventPoint(event,svg=currentSVG){const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;return point.matrixTransform(svg.getScreenCTM().inverse())}
-function beginDrag(event,kind,feature=null){if(event.button!==0||liveEditor)return;event.preventDefault();const p=eventPoint(event);dragState={kind,feature,start:p,s:settings(),geometry:feature?featureGeometry.get(feature):null,original:feature?JSON.parse(JSON.stringify(feature)):null,positions:features.map(f=>manualPoint(f.labelPosition)?{...f.labelPosition}:null)};if(kind==='label'){dragState.original.labelPosition={...feature.labelPosition}}}
+function beginDrag(event,kind,feature=null){if(event.button!==0||liveEditor||(feature&&(kind==='label'?feature.labelLocked:feature.featureLocked)))return;event.preventDefault();const p=eventPoint(event);dragState={kind,feature,start:p,s:settings(),geometry:feature?featureGeometry.get(feature):null,original:feature?JSON.parse(JSON.stringify(feature)):null,positions:features.map(f=>manualPoint(f.labelPosition)?{...f.labelPosition}:null)};if(kind==='label'){dragState.original.labelPosition={...feature.labelPosition}}}
 window.addEventListener('pointermove',event=>{if(!dragState||!currentSVG)return;event.preventDefault();const d=dragState,p=eventPoint(event),dx=p.x-d.start.x,dy=p.y-d.start.y,s=d.s;
  if(!d.moved&&Math.hypot(dx,dy)<3)return;d.moved=true;
  const bpDelta=Math.round(dx*(s.regionEnd-s.regionStart)/(s.mapRight-s.mapLeft));
- const snap=s.snapToLine&&!event.altKey;
- if(d.kind==='label'){let labelX=clamp(d.original.labelPosition.x+dx,10,s.width-10);if(snap&&d.geometry&&Math.abs(labelX-d.geometry.mid)<=12)labelX=d.geometry.mid;d.feature.labelPosition={x:labelX,y:clamp(d.original.labelPosition.y+dy,55,4900)}}
- if(d.kind==='feature'){const length=d.original.end-d.original.start,start=clamp(d.original.start+bpDelta,0,Number($('length').value)-length);d.feature.start=start;d.feature.end=start+length;let offset=(d.geometry?d.geometry.center-d.geometry.backbone:0)+dy;if(snap&&Math.abs(offset)<=12)offset=0;d.feature.featurePosition=clamp(offset,100-s.mapY,3500)}
+ const snap=s.snapToLine&&!event.altKey,grid=s.snapGrid&&!event.altKey;
+ if(d.kind==='label'){let labelX=d.original.labelPosition.x+dx,labelY=d.original.labelPosition.y+dy;if(grid){labelX=gridRound(labelX,s.gridSize);labelY=gridRound(labelY,s.gridSize)}else if(snap&&d.geometry&&Math.abs(labelX-d.geometry.mid)<=12)labelX=d.geometry.mid;d.feature.labelPosition={x:clamp(labelX,10,s.width-10),y:clamp(labelY,55,4900)}}
+ if(d.kind==='feature'){const length=d.original.end-d.original.start,start=clamp(d.original.start+bpDelta,0,Number($('length').value)-length);d.feature.start=start;d.feature.end=start+length;let offset=(d.geometry?d.geometry.center-d.geometry.backbone:0)+dy;if(grid&&d.geometry)offset=gridRound(d.geometry.backbone+offset,s.gridSize)-d.geometry.backbone;else if(snap&&Math.abs(offset)<=12)offset=0;d.feature.featurePosition=clamp(offset,100-s.mapY,3500)}
  if(d.kind==='start')d.feature.start=clamp(d.original.start+bpDelta,0,d.original.end-1);
  if(d.kind==='end')d.feature.end=clamp(d.original.end+bpDelta,d.original.start+1,Number($('length').value));
  if(d.kind==='map'){const moveX=clamp(dx,20-s.mapLeft,s.width-20-s.mapRight);$('s_mapLeft').value=s.mapLeft+moveX;$('s_mapRight').value=s.mapRight+moveX;$('s_mapY').value=clamp(s.mapY+dy,100,4500)}
@@ -67,10 +74,11 @@ render=function(){try{
  // Shift the drawing down if a dense automatic layout would reach the title.
  const autoShift=Math.max(0,65-(automaticTop-20-labelOffset));
  const backboneY=s.mapY+autoShift;
- for(const item of items){const offset=Number.isFinite(item.f.featurePosition)?item.f.featurePosition:-item.lane*s.gap+(item.f.featureOffset||0);item.y=backboneY-s.featureHeight/2+offset;featureGeometry.set(item.f,{center:item.y+s.featureHeight/2,backbone:backboneY,mid:item.mid});const automatic={x:item.labelX,y:labelLanes[item.labelLane].bottom+autoShift-item.labelHeight/2};item.label=manualPoint(item.f.labelPosition)?item.f.labelPosition:automatic;}
+ for(const item of items){const offset=Number.isFinite(item.f.featurePosition)?item.f.featurePosition:-item.lane*s.gap+(item.f.featureOffset||0);item.y=backboneY-s.featureHeight/2+offset;featureGeometry.set(item.f,{center:item.y+s.featureHeight/2,backbone:backboneY,mid:item.mid});const automatic={x:item.labelX,y:labelLanes[item.labelLane].bottom+autoShift-item.labelHeight/2};item.label=manualPoint(item.f.labelPosition)?item.f.labelPosition:automatic;featureGeometry.get(item.f).label={...item.label};}
  const bottom=Math.max(backboneY,...items.map(i=>Math.max(i.y+s.featureHeight,i.label.y+i.labelHeight/2))),axisY=bottom+30,height=axisY+60;
  const svg=element('svg',{xmlns:ns,width:w,height,viewBox:`0 0 ${w} ${height}`,role:'img','aria-label':p.title||'DNA feature map'});
  svg.append(element('title',{},p.title||'DNA feature map'));if(!s.transparent)svg.append(element('rect',{width:w,height,fill:s.background}));
+ if(s.showGrid){const defs=element('defs',{'data-editor-only':'true'}),pattern=element('pattern',{id:'figment-grid',width:s.gridSize,height:s.gridSize,patternUnits:'userSpaceOnUse'});pattern.append(element('path',{d:`M ${s.gridSize} 0 H 0 V ${s.gridSize}`,fill:'none',stroke:s.ink,'stroke-opacity':.18,'stroke-width':.7}));defs.append(pattern);svg.append(defs,element('rect',{width:w,height,fill:'url(#figment-grid)','pointer-events':'none','data-editor-only':'true'}))}
  const text=(attrs,value)=>element('text',{'font-family':s.font,'font-size':s.fontSize,fill:s.ink,...attrs},value);
  svg.append(text({x:40,y:35,'font-size':s.fontSize*1.5,'font-weight':'bold'},p.title));
  const lineLayer=element('g'),shapeLayer=element('g'),labelLayer=element('g'),handles=element('g',{'data-editor-only':'true'});svg.append(lineLayer,shapeLayer,labelLayer,handles);
@@ -87,17 +95,17 @@ render=function(){try{
   }
   const points=forward?`${a},${y} ${b-tip},${y} ${b},${y+h/2} ${b-tip},${y+h} ${a},${y+h}`:reverse?`${a+tip},${y} ${b},${y} ${b},${y+h} ${a+tip},${y+h} ${a},${y+h/2}`:`${a},${y} ${b},${y} ${b},${y+h} ${a},${y+h}`;
   const shape=element('polygon',{points,fill:f.color,stroke:s.ink,'stroke-width':s.stroke,'data-drag':'feature'});shape.append(element('title',{},`${f.label}: [${f.start}, ${f.end}) bp. Drag to move; handles resize.`));shape.onpointerdown=e=>beginDrag(e,'feature',f);shapeLayer.append(shape);
-  if(f.start>=s.regionStart)handle(a,y+h/2,'start',f);if(f.end<=s.regionEnd)handle(b,y+h/2,'end',f);
+  if(!f.featureLocked){if(f.start>=s.regionStart)handle(a,y+h/2,'start',f);if(f.end<=s.regionEnd)handle(b,y+h/2,'end',f);}
   if(s.labels&&f.label){const group=element('g',{'data-drag':'label'});const tint='#'+f.color.slice(1).match(/../g).map(c=>Math.round(parseInt(c,16)*.18+255*.82).toString(16).padStart(2,'0')).join('');
    group.append(element('rect',{x:label.x-labelWidth/2,y:label.y-labelHeight/2,width:labelWidth,height:labelHeight,rx:4,fill:s.labelBoxes?tint:'transparent',stroke:s.labelBoxes?f.color:'none','stroke-width':.8}));
    lines.forEach((line,j)=>group.append(text({x:label.x,y:label.y-labelHeight/2+5+s.fontSize+j*s.fontSize*1.25,'text-anchor':'middle'},line)));
-   group.onpointerdown=e=>{f.labelPosition={...label};beginDrag(e,'label',f)};group.ondblclick=e=>editLabel(e,f);labelLayer.append(group);
+   group.onpointerdown=e=>{if(f.labelLocked||e.button!==0)return;f.labelPosition={...label};beginDrag(e,'label',f)};group.ondblclick=e=>editLabel(e,f);labelLayer.append(group);
   }
  }
  $('preview').replaceChildren(svg);currentSVG=svg;$('status').className='';$('status').textContent=`Ready to export · ${items.length} visible annotations`;$('count').textContent=`${features.length} features · ${p.sequence_length.toLocaleString()} bp`;for(const id of ['svgExport','jsonExport','pythonExport'])$(id).disabled=false;
  }catch(e){currentSVG=null;$('status').className='error';$('status').textContent=e.message;for(const id of ['svgExport','jsonExport','pythonExport'])$(id).disabled=true;}};
-$('svgExport').onclick=()=>{if(!currentSVG)return;if(liveEditor)liveEditor.blur();const copy=currentSVG.cloneNode(true);copy.querySelectorAll('[data-editor-only]').forEach(node=>node.remove());copy.querySelectorAll('[data-drag],[data-resize]').forEach(node=>{node.removeAttribute('data-drag');node.removeAttribute('data-resize')});download('dna-features.svg',new XMLSerializer().serializeToString(copy),'image/svg+xml')};
+$('svgExport').onclick=()=>{if(!currentSVG)return;if(liveEditor)liveEditor.blur();const copy=currentSVG.cloneNode(true);copy.querySelectorAll('[data-editor-only]').forEach(node=>node.remove());copy.querySelectorAll('[data-drag],[data-resize]').forEach(node=>{node.removeAttribute('data-drag');node.removeAttribute('data-resize')});download('figment.svg',new XMLSerializer().serializeToString(copy),'image/svg+xml')};
 // Preserve sensible geometry when changing canvas width.
 $('s_width').oninput=()=>{const width=Number($('s_width').value);if(width>=400){$('s_mapRight').value=Math.min(Number($('s_mapRight').value),width-20);$('s_mapLeft').value=Math.min(Number($('s_mapLeft').value),width-120)}render()};
-render();
+$('title').oninput=()=>render();drawRows();render();
 

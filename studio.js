@@ -1,5 +1,5 @@
-﻿// Offline customization layer. All SVG text is created with textContent.
-const styleDefaults={width:1400,fontSize:14,featureHeight:24,gap:32,arrow:12,stroke:1,background:'#ffffff',ink:'#183336',font:'Arial',transparent:false,ticks:true,guides:true,labels:true,labelBoxes:true,regionStart:0,regionEnd:2297};
+// Offline customization layer. All SVG text is created with textContent.
+const styleDefaults={width:1400,fontSize:14,featureHeight:24,gap:32,arrow:12,stroke:1,background:'#ffffff',ink:'#183336',font:'Arial',transparent:false,ticks:true,guides:true,labels:true,labelBoxes:true,regionStart:0,regionEnd:1750};
 const controls=document.createElement('section');
 controls.innerHTML='<h2>Map appearance & region</h2><div class="toolbar" id="appearance"></div><p class="muted">Region coordinates are zero-based, end-exclusive. Features crossing the boundary are clipped; arrows appear only at their true endpoint. SVG exports retain editable text. Long labels wrap automatically.</p>';
 document.querySelector('main').insertBefore(controls,document.querySelectorAll('main > section')[1]);

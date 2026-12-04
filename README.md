@@ -84,6 +84,10 @@ feature table.
 - Snap features to the sequence backbone when within 12 SVG pixels.
 - Snap labels horizontally to their corresponding feature centers.
 - Enable or disable snapping for precise manual placement.
+- Optionally show a grid or enable grid snapping independently (both off by default).
+- Set grid spacing in SVG pixels; label centers snap on both axes, feature centers snap vertically. Horizontal feature dragging still edits sequence coordinates.
+- Lock individual labels or features using the position lock checkboxes. Locks prevent direct dragging (including feature resizing), not table edits or whole-map transformations. Reset manual layout clears locks.
+- Grid guides are never exported to SVG.
 
 Manual label placement can introduce overlaps. Labels can be
 repositioned independently as needed.
