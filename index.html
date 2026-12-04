@@ -35,6 +35,8 @@ $('reset').onclick=()=>{if(!confirm('Replace current edits with the original scr
 function reset(){features=defaults.map(([label,start,end,strand,color])=>({label,start,end,strand,color}));$('length').value=1750;$('title').value='DNA feature map';drawRows();render()}
 $('title').oninput=render;$('length').oninput=render;$('load').onclick=()=>$('file').click();$('file').onchange=async()=>{const file=$('file').files[0];if(!file)return;try{if(file.size>1000000)throw Error('Project file is too large.');const p=JSON.parse(await file.text());validate(p);if(typeof p.title!=='string'||p.title.length>300)throw Error('Invalid project title.');features=p.features.map(({label,start,end,strand,color})=>({label,start,end,strand,color}));$('title').value=p.title;$('length').value=p.sequence_length;drawRows();render()}catch(e){$('status').textContent='Could not open project: '+e.message;$('status').className='error'}$('file').value=''};reset();
 </script>
-<script src="studio.js?v=4"></script>
-<script src="editor.js?v=4"></script>
+<script src="studio.js?v=6"></script>
+<script src="editor.js?v=6"></script>
+<script src="workspace.js?v=6"></script>
+<script src="artboard.js?v=6"></script>
 </html>

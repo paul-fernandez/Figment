@@ -1,7 +1,7 @@
 'use strict';
 // Interactive SVG editor: positions are stored in the project, not in the DOM.
-Object.assign(styleDefaults,{axisUnit:'bp',axisDivisor:1,tickStep:0,mapLeft:65,mapRight:1335,mapY:300,snapToLine:true,snapGrid:false,showGrid:false,gridSize:10});
-const extraLabels={axisUnit:'Axis unit label',axisDivisor:'Bases per axis unit (bp=1, kb=1000)',tickStep:'Tick interval in axis units (0 = automatic)',snapToLine:'Snap to sequence line (Alt bypasses)',snapGrid:'Snap to grid',showGrid:'Show grid',gridSize:'Grid spacing (SVG px)'};
+Object.assign(styleDefaults,{axisUnit:'bp',axisDivisor:1,tickStep:0,mapLeft:65,mapRight:1335,mapY:300,snapToLine:true,snapGrid:false,showGrid:false,gridSize:10,axisOrigin:0});
+const extraLabels={axisUnit:'Axis unit label',axisDivisor:'Bases per axis unit (bp=1, kb=1000)',tickStep:'Tick interval in axis units (0 = automatic)',snapToLine:'Snap to sequence line (Alt bypasses)',snapGrid:'Snap to grid',showGrid:'Show grid',gridSize:'Grid spacing (SVG px)',axisOrigin:'Coordinate origin (bp)'};
 for(const [key,caption] of Object.entries(extraLabels)){
  const label=document.createElement('label');label.textContent=caption;
  const input=document.createElement('input');input.id='s_'+key;input.type=typeof styleDefaults[key]==='boolean'?'checkbox':key==='axisUnit'?'text':'number';input.value=styleDefaults[key];if(input.type==='checkbox')input.checked=styleDefaults[key];if(key==='gridSize'){input.min=5;input.max=200;input.step=1}input.oninput=()=>render();label.append(input);$('appearance').append(label);
@@ -27,6 +27,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function manualPoint(value){return value&&Number.isFinite(value.x)&&Number.isFinite(value.y)}
 const priorValidate=validate;
 validate=function(p){priorValidate(p);const s=p.style;
+ if(!Number.isSafeInteger(s.axisOrigin)||Math.abs(s.axisOrigin)>1e12)throw Error('Coordinate origin must be a whole number.');
  if(!Number.isInteger(s.gridSize)||s.gridSize<5||s.gridSize>200)throw Error('Grid spacing must be a whole number between 5 and 200.');
  if(!Number.isFinite(s.axisDivisor)||s.axisDivisor<=0)throw Error('Bases per axis unit must be greater than zero.');
  if(!Number.isFinite(s.tickStep)||s.tickStep<0)throw Error('Tick interval must be zero or positive.');
@@ -34,9 +35,9 @@ validate=function(p){priorValidate(p);const s=p.style;
  if(![s.mapLeft,s.mapRight,s.mapY].every(Number.isFinite)||s.mapLeft<20||s.mapRight>s.width-20||s.mapRight-s.mapLeft<100||s.mapY<100||s.mapY>5000)throw Error('Map must fit within the SVG width (minimum 100 px long). Reset manual layout if needed.');
  for(const f of p.features){if(f.labelPosition!==undefined&&(!manualPoint(f.labelPosition)||f.labelPosition.x<0||f.labelPosition.x>s.width||f.labelPosition.y<50||f.labelPosition.y>5000))throw Error('Invalid manual label position.');if(f.featureOffset!==undefined&&(!Number.isFinite(f.featureOffset)||Math.abs(f.featureOffset)>4000))throw Error('Invalid feature position.');}
 };
-function eventPoint(event,svg=currentSVG){const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;return point.matrixTransform(svg.getScreenCTM().inverse())}
-function beginDrag(event,kind,feature=null){if(event.button!==0||liveEditor||(feature&&(kind==='label'?feature.labelLocked:feature.featureLocked)))return;event.preventDefault();const p=eventPoint(event);dragState={kind,feature,start:p,s:settings(),geometry:feature?featureGeometry.get(feature):null,original:feature?JSON.parse(JSON.stringify(feature)):null,positions:features.map(f=>manualPoint(f.labelPosition)?{...f.labelPosition}:null)};if(kind==='label'){dragState.original.labelPosition={...feature.labelPosition}}}
-window.addEventListener('pointermove',event=>{if(!dragState||!currentSVG)return;event.preventDefault();const d=dragState,p=eventPoint(event),dx=p.x-d.start.x,dy=p.y-d.start.y,s=d.s;
+function eventPoint(event,svg=currentSVG,matrix=null){const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;return point.matrixTransform(matrix||svg.getScreenCTM().inverse())}
+function beginDrag(event,kind,feature=null){if(!currentSVG||event.button!==0||liveEditor||(feature&&(kind==='label'?feature.labelLocked:feature.featureLocked)))return;event.preventDefault();const p=eventPoint(event);dragState={kind,feature,start:p,matrix:currentSVG.getScreenCTM().inverse(),s:settings(),geometry:feature?featureGeometry.get(feature):null,original:feature?JSON.parse(JSON.stringify(feature)):null,positions:features.map(f=>manualPoint(f.labelPosition)?{...f.labelPosition}:null)};if(kind==='label'){dragState.original.labelPosition={...feature.labelPosition}}}
+window.addEventListener('pointermove',event=>{if(!dragState||!currentSVG)return;event.preventDefault();const d=dragState,p=eventPoint(event,currentSVG,d.matrix),dx=p.x-d.start.x,dy=p.y-d.start.y,s=d.s;
  if(!d.moved&&Math.hypot(dx,dy)<3)return;d.moved=true;
  const bpDelta=Math.round(dx*(s.regionEnd-s.regionStart)/(s.mapRight-s.mapLeft));
  const snap=s.snapToLine&&!event.altKey,grid=s.snapGrid&&!event.altKey;
@@ -63,7 +64,7 @@ render=function(){try{
  const lanes=[],labelLanes=[];
  const items=features.filter(f=>f.start<s.regionEnd&&f.end>s.regionStart).sort((a,b)=>a.start-b.start||b.end-a.end).map(f=>{
   const a=x(Math.max(f.start,s.regionStart)),b=x(Math.min(f.end,s.regionEnd)),mid=(a+b)/2;
-  let lane=lanes.findIndex(intervals=>intervals.every(([l,r])=>b+2<=l||a>=r+2));if(lane<0){lane=lanes.length;lanes.push([])}lanes[lane].push([a,b]);
+  let lane=lanes.findIndex(intervals=>intervals.every(([l,r])=>b<=l+1e-8||a>=r-1e-8));if(lane<0){lane=lanes.length;lanes.push([])}lanes[lane].push([a,b]);
   const lines=wrap(f.label),labelWidth=Math.max(1,...lines.map(l=>canvas.measureText(l).width))+16,labelHeight=lines.length*s.fontSize*1.25+10;
   const labelX=clamp(mid,labelWidth/2+5,w-labelWidth/2-5);
   let labelLane=labelLanes.findIndex(t=>t.intervals.every(([l,r])=>labelX+labelWidth/2+8<l||labelX-labelWidth/2-8>r));if(labelLane<0){labelLane=labelLanes.length;labelLanes.push({intervals:[],height:0})}labelLanes[labelLane].intervals.push([labelX-labelWidth/2,labelX+labelWidth/2]);labelLanes[labelLane].height=Math.max(labelLanes[labelLane].height,labelHeight);
@@ -82,24 +83,24 @@ render=function(){try{
  const text=(attrs,value)=>element('text',{'font-family':s.font,'font-size':s.fontSize,fill:s.ink,...attrs},value);
  svg.append(text({x:40,y:35,'font-size':s.fontSize*1.5,'font-weight':'bold'},p.title));
  const lineLayer=element('g'),shapeLayer=element('g'),labelLayer=element('g'),handles=element('g',{'data-editor-only':'true'});svg.append(lineLayer,shapeLayer,labelLayer,handles);
- function handle(cx,cy,kind,f=null){const node=element('rect',{x:cx-5,y:cy-6,width:10,height:12,rx:2,fill:'#ffffff',stroke:'#167766','stroke-width':1.5,'data-resize':kind});node.append(element('title',{},'Drag to resize'));node.onpointerdown=e=>beginDrag(e,kind,f);handles.append(node)}
+ function handle(cx,cy,kind,f=null){const node=element('rect',{x:cx-5,y:cy-6,width:10,height:12,rx:2,fill:'#ffffff',stroke:'#167766','stroke-width':1.5,'data-resize':kind,...(f?{'data-handle-index':features.indexOf(f)}:{})});node.append(element('title',{},'Drag to resize'));node.onpointerdown=e=>beginDrag(e,kind,f);handles.append(node)}
  const backbone=element('line',{x1:left,x2:right,y1:backboneY,y2:backboneY,stroke:s.ink,'stroke-width':2});lineLayer.append(backbone);
  const hit=element('line',{x1:left,x2:right,y1:backboneY,y2:backboneY,stroke:'transparent','stroke-width':14,'data-drag':'backbone','data-editor-only':'true'});hit.onpointerdown=e=>beginDrag(e,'map');lineLayer.append(hit);handle(left,backboneY,'mapStart');handle(right,backboneY,'mapEnd');
  if(s.ticks){lineLayer.append(element('line',{x1:left,x2:right,y1:axisY,y2:axisY,stroke:s.ink}));const step=s.tickStep*s.axisDivisor,values=[];
-  if(step>0){if((s.regionEnd-s.regionStart)/step>500)throw Error('Tick interval is too small; use at most 500 ticks.');for(let v=Math.ceil(s.regionStart/step)*step;v<=s.regionEnd+step*1e-8;v+=step)values.push(v)}else{const count=Math.min(10,s.regionEnd-s.regionStart);for(let i=0;i<=count;i++)values.push(Math.round(s.regionStart+(s.regionEnd-s.regionStart)*i/count))}
-  for(const v of values){const px=x(v);lineLayer.append(element('line',{x1:px,x2:px,y1:axisY,y2:axisY+6,stroke:s.ink}),text({x:px,y:axisY+24,'text-anchor':'middle','font-size':12},Number((v/s.axisDivisor).toPrecision(8)).toLocaleString(undefined,{maximumFractionDigits:8})))}lineLayer.append(text({x:right,y:axisY+45,'text-anchor':'end','font-size':12},s.axisUnit));}
+  if(step>0){if((s.regionEnd-s.regionStart)/step>500)throw Error('Tick interval is too small; use at most 500 ticks.');for(let v=Math.ceil((s.regionStart+s.axisOrigin)/step)*step-s.axisOrigin;v<=s.regionEnd+step*1e-8;v+=step)values.push(v)}else{const count=Math.min(10,s.regionEnd-s.regionStart);for(let i=0;i<=count;i++)values.push(Math.round(s.regionStart+(s.regionEnd-s.regionStart)*i/count))}
+  for(const v of values){const px=x(v);lineLayer.append(element('line',{x1:px,x2:px,y1:axisY,y2:axisY+6,stroke:s.ink}),text({x:px,y:axisY+24,'text-anchor':'middle','font-size':12},Number(((v+s.axisOrigin)/s.axisDivisor).toPrecision(12)).toLocaleString(undefined,{maximumFractionDigits:8})))}lineLayer.append(text({x:right,y:axisY+45,'text-anchor':'end','font-size':12},s.axisUnit));}
  for(const i of items){const {f,a,b,mid,y,lines,labelWidth,labelHeight,label}=i,h=s.featureHeight,tip=Math.min(s.arrow,(b-a)/2),forward=f.strand===1&&f.end<=s.regionEnd,reverse=f.strand===-1&&f.start>=s.regionStart;
   if(s.guides&&s.labels&&f.label){const anchorY=label.y<y?y:y+h,edgeY=label.y<y?label.y+labelHeight/2:label.y-labelHeight/2;
    const d=`M ${mid} ${anchorY} L ${label.x} ${edgeY}`;
    lineLayer.append(element('path',{d,fill:'none',stroke:s.transparent?'#ffffff':s.background,'stroke-width':4}),element('path',{d,fill:'none',stroke:s.ink,'stroke-width':1.5}));
   }
   const points=forward?`${a},${y} ${b-tip},${y} ${b},${y+h/2} ${b-tip},${y+h} ${a},${y+h}`:reverse?`${a+tip},${y} ${b},${y} ${b},${y+h} ${a+tip},${y+h} ${a},${y+h/2}`:`${a},${y} ${b},${y} ${b},${y+h} ${a},${y+h}`;
-  const shape=element('polygon',{points,fill:f.color,stroke:s.ink,'stroke-width':s.stroke,'data-drag':'feature'});shape.append(element('title',{},`${f.label}: [${f.start}, ${f.end}) bp. Drag to move; handles resize.`));shape.onpointerdown=e=>beginDrag(e,'feature',f);shapeLayer.append(shape);
+  const shape=element('polygon',{points,fill:f.color,stroke:s.ink,'stroke-width':s.stroke,'data-drag':'feature','data-feature-index':features.indexOf(f)});shape.append(element('title',{},`${f.label}: [${f.start}, ${f.end}) bp. Drag to move; handles resize.`));shape.onpointerdown=e=>beginDrag(e,'feature',f);shapeLayer.append(shape);
   if(!f.featureLocked){if(f.start>=s.regionStart)handle(a,y+h/2,'start',f);if(f.end<=s.regionEnd)handle(b,y+h/2,'end',f);}
-  if(s.labels&&f.label){const group=element('g',{'data-drag':'label'});const tint='#'+f.color.slice(1).match(/../g).map(c=>Math.round(parseInt(c,16)*.18+255*.82).toString(16).padStart(2,'0')).join('');
+  if(s.labels&&f.label){const group=element('g',{'data-drag':'label','data-feature-index':features.indexOf(f)});const tint='#'+f.color.slice(1).match(/../g).map(c=>Math.round(parseInt(c,16)*.18+255*.82).toString(16).padStart(2,'0')).join('');
    group.append(element('rect',{x:label.x-labelWidth/2,y:label.y-labelHeight/2,width:labelWidth,height:labelHeight,rx:4,fill:s.labelBoxes?tint:'transparent',stroke:s.labelBoxes?f.color:'none','stroke-width':.8}));
    lines.forEach((line,j)=>group.append(text({x:label.x,y:label.y-labelHeight/2+5+s.fontSize+j*s.fontSize*1.25,'text-anchor':'middle'},line)));
-   group.onpointerdown=e=>{if(f.labelLocked||e.button!==0)return;f.labelPosition={...label};beginDrag(e,'label',f)};group.ondblclick=e=>editLabel(e,f);labelLayer.append(group);
+   group.onpointerdown=e=>{if(e.button!==0)return;f.labelPosition={...label};beginDrag(e,'label',f)};group.ondblclick=e=>editLabel(e,f);labelLayer.append(group);
   }
  }
  $('preview').replaceChildren(svg);currentSVG=svg;$('status').className='';$('status').textContent=`Ready to export · ${items.length} visible annotations`;$('count').textContent=`${features.length} features · ${p.sequence_length.toLocaleString()} bp`;for(const id of ['svgExport','jsonExport','pythonExport'])$(id).disabled=false;
