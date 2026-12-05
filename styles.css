@@ -306,3 +306,5 @@ header .workspace-actions #svgExport svg{flex-shrink:0;width:16px;height:16px}
 
 /* Non-blocking reset confirmation and rotation tool. */
 .reset-dialog .tutorial-nav{justify-content:flex-end;gap:8px}.reset-dialog .tutorial-nav button{min-width:84px}.rotate-mode svg,.rotate-mode [data-drag],.rotate-mode [data-text-box]{cursor:crosshair!important}.context-properties input[aria-label="Label angle"],.context-properties input[aria-label="Shape Angle °"]{font-variant-numeric:tabular-nums;}
+
+.context-properties .multi-edit{flex:1 0 100%;width:100%;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px 4px}.context-properties[data-mode=multi] .multi-edit label{display:grid!important;grid-template-rows:10px 18px;align-content:start;justify-content:stretch;gap:0;min-width:0;font-size:9px;line-height:10px;white-space:normal;overflow:hidden}.context-properties[data-mode=multi] .multi-edit input,.context-properties[data-mode=multi] .multi-edit select{width:100%!important;max-width:none!important;min-width:0;height:18px;box-sizing:border-box;padding:1px 3px;font-size:10px;flex:none}
